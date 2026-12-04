@@ -79,7 +79,7 @@ function restartMission() {
   state.input = input;
   state.audio = audio;
   state.mode = 'playing';
-  state.addLog('New survey launched. 8 sites, 12:00 on the clock.', 'info');
+  state.addLog('New survey launched. 8 sites, 9:00 on the clock.', 'info');
 }
 
 function drainAudioEvents() {

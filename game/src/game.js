@@ -7,7 +7,7 @@ import { updateScanning } from './scan.js';
 import { nearestStation, tryDock, undock, buyItem, rechargeShield, SHOP_ITEMS } from './upgrades.js';
 import { distanceBetween, clampNumber } from './rng.js';
 
-export const MISSION_SECONDS = 720;
+export const MISSION_SECONDS = 540;
 export const WORLD_SEED = 20261204;
 
 export function createGame() {
@@ -28,6 +28,7 @@ export function createGame() {
     navTarget: null,
     banner: null,
     lastDiscovery: null,
+    discoveryFx: null,
     discoveries: 0,
     shopOpen: false,
     endReason: '',
@@ -36,6 +37,7 @@ export function createGame() {
     audioTick: false,
     collisionCooldown: 0,
     stormCooldown: 0,
+    dockCooldown: 0,
     alarmed: false,
     shotMode: null,
   };
@@ -50,7 +52,7 @@ export function createGame() {
 
 export function startMission(state) {
   state.mode = 'playing';
-  state.addLog('ISV Lumen is away. Survey window open — 12:00 on the clock.', 'info');
+  state.addLog('ISV Lumen is away. Survey window open — 9:00 on the clock.', 'info');
 }
 
 export function endMission(state, won, reason) {
@@ -90,7 +92,7 @@ function checkHazards(state, dt) {
   for (const a of world.asteroids) {
     const d = distanceBetween(ship.x, ship.y, a.x, a.y);
     if (d < a.radius + 14 && state.collisionCooldown <= 0) {
-      damageShip(ship, 12, (t, k) => state.addLog(t, k));
+      damageShip(ship, 9, (t, k) => state.addLog(t, k));
       state.audioEvent = 'thud';
       state.collisionCooldown = 1.2;
       ship.vx += (ship.x - a.x) / (d || 1) * 90;
@@ -156,6 +158,7 @@ export function updateGame(state, dt, input) {
   }
   state.time += dt;
   state.clock -= dt;
+  state.dockCooldown = Math.max(0, state.dockCooldown - dt);
   const ship = state.ship;
 
   if (state.banner && state.time > state.banner.until) state.banner = null;
@@ -226,6 +229,6 @@ export function setNavTarget(state, worldX, worldY) {
 
 export function objectiveText(state) {
   const n = primaryScannedCount(state.world);
-  if (n < 8) return `Survey the Vela Reach — ${n}/8 primary sites`;
-  return 'All sites surveyed — return to Kestrel Gate';
+  if (n < 8) return `Survey the Vela Reach — ${n}/8 sites`;
+  return 'All surveyed — return to Kestrel Gate';
 }

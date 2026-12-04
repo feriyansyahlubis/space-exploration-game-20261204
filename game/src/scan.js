@@ -55,6 +55,8 @@ export function completeScan(state, site) {
   state.audioEvent = 'discovery';
   state.discoveries += 1;
   state.lastDiscovery = site;
+  // Expanding burst at the site so the discovery visibly lands in the world.
+  state.discoveryFx = { x: site.x, y: site.y, at: state.time, size: site.size, color: site.glow };
   state.banner = {
     title: `DISCOVERY — ${site.name.toUpperCase()}`,
     sub: `${site.yieldText}  •  +${credits} cr  •  +${site.amount} ${site.resource.toUpperCase()}`,

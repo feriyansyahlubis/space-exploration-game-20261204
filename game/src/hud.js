@@ -61,14 +61,14 @@ export function drawTopBar(ctx, state, W) {
     bar(ctx, 430, 31, 90, 15, ship.shield / ship.shieldMax, '#8a7dff', 'SHIELD', `${Math.round(ship.shield)}`);
   }
   ctx.fillStyle = TEXT;
-  ctx.font = 'bold 13px monospace';
+  ctx.font = 'bold 14px monospace';
   ctx.textAlign = 'left';
   ctx.fillText(`◈ ${ship.credits} cr`, 440, 20);
-  ctx.font = '12px monospace';
+  ctx.font = '13px monospace';
   ctx.fillStyle = DIM;
   ctx.fillText(`ORE ${ship.ore}   ICE ${ship.ice}   BIO ${ship.bio}   RELIC ${ship.relic}`, 560, 20);
   ctx.fillStyle = ACCENT;
-  ctx.font = 'bold 13px monospace';
+  ctx.font = 'bold 14px monospace';
   ctx.fillText(`DATA ${ship.data} / 8`, 560, 40);
   const scanned = primaryScannedCount(state.world);
   ctx.fillStyle = scanned === 8 ? '#5fd88a' : DIM;
@@ -91,34 +91,34 @@ export function drawObjective(ctx, state) {
   ctx.textBaseline = 'middle';
   ctx.fillText('OBJECTIVE', 24, 78);
   ctx.fillStyle = TEXT;
-  ctx.font = '12px monospace';
+  ctx.font = '13px monospace';
   ctx.fillText(objectiveText(state), 24, 97);
 }
 
 export function drawDiscoveryLog(ctx, state, W) {
   const x = W - 300;
   const y = 64;
-  const h = 232;
+  const h = 260;
   panel(ctx, x, y, 286, h);
   ctx.fillStyle = ACCENT;
-  ctx.font = 'bold 11px monospace';
+  ctx.font = 'bold 12px monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('DISCOVERY LOG', x + 12, y + 16);
   ctx.fillStyle = DIM;
-  ctx.font = '10px monospace';
-  ctx.fillText(`${state.discoveries} discoveries`, x + 12, y + 32);
-  let ly = y + 52;
   ctx.font = '11px monospace';
-  for (const entry of state.log.slice(0, 7)) {
+  ctx.fillText(`${state.discoveries} discoveries`, x + 12, y + 33);
+  let ly = y + 54;
+  ctx.font = '12px monospace';
+  for (const entry of state.log.slice(0, 6)) {
     const color = entry.kind === 'discovery' ? '#7ae8a8' : entry.kind === 'lead' ? '#ffd76a' : entry.kind === 'danger' ? DANGER : DIM;
     ctx.fillStyle = color;
-    const wrapped = wrapText(ctx, entry.text, 262);
+    const wrapped = wrapText(ctx, entry.text, 260);
     for (const line of wrapped.slice(0, 2)) {
       ctx.fillText(line, x + 12, ly);
-      ly += 13;
+      ly += 15;
     }
-    ly += 4;
+    ly += 5;
     if (ly > y + h - 12) break;
   }
 }
@@ -225,7 +225,10 @@ export function drawBanner(ctx, state, W) {
   ctx.fillRect(x, y, w, 52);
   ctx.strokeStyle = '#5fd88a';
   ctx.lineWidth = 1.5;
+  ctx.shadowColor = '#5fd88a';
+  ctx.shadowBlur = 16;
   ctx.strokeRect(x + 0.5, y + 0.5, w, 52);
+  ctx.shadowBlur = 0;
   ctx.fillStyle = '#7ae8a8';
   ctx.font = 'bold 15px monospace';
   ctx.textAlign = 'center';
@@ -305,9 +308,9 @@ export function drawNavReadout(ctx, state, cam, W) {
   const sy = t.y - cam.y;
   if (sx < 0 || sy < 0 || sx > W || sy > 720) return;
   ctx.fillStyle = ACCENT;
-  ctx.font = 'bold 11px monospace';
+  ctx.font = 'bold 12px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(`▸ ${t.name.toUpperCase()} — ${dist}u`, sx, sy - t.size - 16);
+  ctx.fillText(`▸ ${t.name.toUpperCase()} — ${dist}u`, sx, sy - t.size - 34);
   ctx.fillStyle = `rgba(95,216,255,${0.25 + 0.2 * Math.sin(state.time * 4)})`;
   ctx.beginPath();
   ctx.arc(sx, sy, t.size + 12 + Math.sin(state.time * 4) * 3, 0, Math.PI * 2);

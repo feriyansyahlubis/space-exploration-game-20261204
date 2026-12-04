@@ -40,7 +40,7 @@ export function applyShotPreset(state, shot) {
   if (shot === 'cover') {
     state.mode = 'playing';
     state.time = 42;
-    state.clock = 60 * 8 + 41;
+    state.clock = 498;
     markScanned(state, ['thren', 'kaveth', 'ilyra', 'solmar']);
     ship.fuel = 62;
     ship.hull = 84;
@@ -49,10 +49,12 @@ export function applyShotPreset(state, shot) {
     ship.ice = 4;
     ship.bio = 3;
     ship.relic = 2;
-    const site = placeShipNear(state, 'nyx', -260, 140);
+    const site = placeShipNear(state, 'nyx', -190, 110);
     state.navTarget = state.world.planets.find((p) => p.id === 'nyx');
     state.scanTarget = site;
     state.scanProgress = 0.62;
+    // Scan surge bursting around the target as the beam locks on.
+    state.discoveryFx = { x: site.x, y: site.y, at: state.time - 0.55, size: site.size, color: '#d8f0ff' };
     state.banner = {
       title: 'DISCOVERY — SOLMAR',
       sub: 'Helium-3 scoops  •  +57 cr  •  +4 ICE  •  NEW LEAD: Crystal Field',
@@ -66,7 +68,7 @@ export function applyShotPreset(state, shot) {
   if (shot === 'discovery') {
     state.mode = 'playing';
     state.time = 96;
-    state.clock = 60 * 6 + 12;
+    state.clock = 444;
     markScanned(state, ['thren', 'kaveth', 'ilyra', 'solmar', 'nyx', 'voss']);
     ship.fuel = 48;
     ship.hull = 91;
@@ -82,6 +84,8 @@ export function applyShotPreset(state, shot) {
     const site = placeShipNear(state, 'hollow', -180, 90);
     state.scanTarget = site;
     state.scanProgress = 0.97;
+    // The discovery burst, frozen mid-expansion around The Hollow.
+    state.discoveryFx = { x: site.x, y: site.y, at: state.time - 0.4, size: site.size, color: '#b78aff' };
     state.banner = {
       title: 'DISCOVERY — THE HOLLOW',
       sub: 'Signal that answers back  •  +49 cr  •  +3 RELIC  •  NEW LEAD: Crystal Field',
@@ -94,7 +98,7 @@ export function applyShotPreset(state, shot) {
   }
   if (shot === 'end') {
     state.mode = 'complete';
-    state.time = 210;
+    state.time = 383;
     state.clock = 60 * 2 + 37;
     markScanned(state, ['thren', 'kaveth', 'ilyra', 'solmar', 'nyx', 'voss', 'hollow', 'derelict']);
     ship.fuel = 18;

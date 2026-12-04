@@ -130,11 +130,11 @@ function drawPlanet(ctx, site, cam, state) {
   }
   // Label.
   ctx.fillStyle = site.scanned ? '#7ae8a8' : '#dceaff';
-  ctx.font = 'bold 12px monospace';
+  ctx.font = 'bold 13px monospace';
   ctx.textAlign = 'center';
   ctx.fillText(`${site.scanned ? '✓ ' : ''}${site.name}`, sx, sy - r - 10);
   ctx.fillStyle = '#8fa8c8';
-  ctx.font = '10px monospace';
+  ctx.font = '11px monospace';
   ctx.fillText(site.kind, sx, sy + r + 16);
   ctx.textAlign = 'left';
   if (state.scanTarget === site && state.scanProgress > 0) {
@@ -218,13 +218,20 @@ function drawShip(ctx, state, cam) {
   const ship = state.ship;
   const sx = ship.x - cam.x;
   const sy = ship.y - cam.y;
+  // Soft glow so the ship reads against dark space even at small size.
+  const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, 46);
+  glow.addColorStop(0, 'rgba(160, 220, 255, 0.28)');
+  glow.addColorStop(1, 'rgba(160, 220, 255, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(sx - 46, sy - 46, 92, 92);
   ctx.save();
   ctx.translate(sx, sy);
   ctx.rotate(ship.angle + Math.PI / 2);
+  ctx.scale(1.45, 1.45);
   if (ship.thrusting) {
     // Flame flicker is a function of mission time, never Math.random, so a
     // frozen screenshot state always renders the same frame.
-    const fl = 16 + 8 * (0.5 + 0.5 * Math.sin(state.time * 27 + 1.3));
+    const fl = 20 + 10 * (0.5 + 0.5 * Math.sin(state.time * 27 + 1.3));
     const g = ctx.createLinearGradient(0, 14, 0, 14 + fl);
     g.addColorStop(0, 'rgba(255, 200, 90, 0.95)');
     g.addColorStop(1, 'rgba(255, 90, 40, 0)');
@@ -250,6 +257,9 @@ function drawShip(ctx, state, cam) {
   ctx.lineTo(-5, -6);
   ctx.closePath();
   ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
   ctx.fillStyle = '#2a4a7a';
   ctx.beginPath();
   ctx.moveTo(0, -20);
@@ -270,11 +280,45 @@ function drawShip(ctx, state, cam) {
   }
   ctx.restore();
   // Speed + drift readout under the ship.
-  ctx.fillStyle = '#8fa8c8';
-  ctx.font = '10px monospace';
+  ctx.fillStyle = '#c8dcf8';
+  ctx.font = 'bold 11px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(`${Math.round(shipSpeed(ship))} u/s`, sx, sy + 34);
+  ctx.fillText(`${Math.round(shipSpeed(ship))} u/s`, sx, sy + 42);
   ctx.textAlign = 'left';
+}
+
+function drawDiscoveryFx(ctx, state, cam) {
+  const fx = state.discoveryFx;
+  if (!fx) return;
+  const p = (state.time - fx.at) / 1.4;
+  if (p < 0 || p > 1) return;
+  const sx = fx.x - cam.x;
+  const sy = fx.y - cam.y;
+  const fade = 1 - p;
+  // Soft flash over the site, then an expanding ring with sparks.
+  const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, fx.size * 2.4);
+  g.addColorStop(0, fx.color + Math.round(fade * 110).toString(16).padStart(2, '0'));
+  g.addColorStop(1, fx.color + '00');
+  ctx.fillStyle = g;
+  ctx.fillRect(sx - fx.size * 2.4, sy - fx.size * 2.4, fx.size * 4.8, fx.size * 4.8);
+  ctx.strokeStyle = `rgba(255,255,255,${(0.9 * fade).toFixed(3)})`;
+  ctx.lineWidth = 1 + 3 * fade;
+  ctx.beginPath();
+  ctx.arc(sx, sy, fx.size + p * 200, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = fx.color;
+  ctx.globalAlpha = 0.8 * fade;
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.4;
+    const r0 = fx.size + 6 + p * 90;
+    const r1 = r0 + 26 + p * 60;
+    ctx.beginPath();
+    ctx.moveTo(sx + Math.cos(a) * r0, sy + Math.sin(a) * r0);
+    ctx.lineTo(sx + Math.cos(a) * r1, sy + Math.sin(a) * r1);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawNavLine(ctx, state, cam, W, H) {
@@ -335,7 +379,8 @@ function overlayPanel(ctx, W, H, title, lines, accent) {
 }
 
 export function renderTitle(ctx, state, W, H) {
-  const cam = { x: -W / 2 + 60, y: -H / 2 };
+  // Frame the star left of the panel and keep Thren fully in frame at right.
+  const cam = { x: -W / 2 + 150, y: -H / 2 + 10 };
   drawBackground(ctx, state, cam, W, H);
   drawStar(ctx, state, cam);
   for (const site of state.world.planets.slice(0, 4)) {
@@ -408,6 +453,7 @@ export function renderGame(ctx, state, W, H) {
   for (const site of allSites(state.world)) drawPlanet(ctx, site, cam, state);
   for (const station of state.world.stations) drawStation(ctx, station, cam, state);
   drawNavLine(ctx, state, cam, W, H);
+  drawDiscoveryFx(ctx, state, cam);
   drawShip(ctx, state, cam);
   drawNavReadout(ctx, state, cam, W);
   drawTopBar(ctx, state, W);

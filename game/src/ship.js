@@ -8,11 +8,15 @@ export const SHIP_MAX_SPEED = 300;
 
 export function createShip() {
   return {
-    x: 430,
-    y: -330,
+    // Spawn in open space east of the inner system: clear of Kestrel Gate's
+    // dock range (the old spawn sat inside it, so holding E to scan Thren
+    // docked the ship instead) and clear of the storm ring, a short hop
+    // from the first survey site.
+    x: 900,
+    y: -260,
     vx: 0,
     vy: 0,
-    angle: -Math.PI / 2,
+    angle: Math.PI,
     thrusting: false,
     fuel: 100,
     fuelMax: 100,

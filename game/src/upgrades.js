@@ -22,6 +22,9 @@ export function nearestStation(state) {
 
 export function tryDock(state) {
   const ship = state.ship;
+  // Grace after undocking: the docked berth sits inside dock range, so
+  // without this a held E key re-docks the ship in the same breath.
+  if (state.dockCooldown > 0) return false;
   const station = nearestStation(state);
   if (!station) return false;
   ship.dockedAt = station;
@@ -41,6 +44,7 @@ export function undock(state) {
   state.addLog(`Departed ${ship.dockedAt.name}.`, 'info');
   ship.dockedAt = null;
   state.shopOpen = false;
+  state.dockCooldown = 2.5;
 }
 
 export function buyItem(state, itemId) {
