@@ -1,0 +1,423 @@
+// Rendering: the starfield, Vela Prime, planets with their own look, stations,
+// asteroids, the ISV Lumen and every overlay screen — all drawn in code, no
+// image files. The camera follows the ship across the 6400-unit chart.
+import { drawTopBar, drawObjective, drawDiscoveryLog, drawMinimap, drawScanMeter, drawBanner, drawHints, drawShop, drawNavReadout } from './hud.js';
+import { allSites, WORLD_HALF } from './world.js';
+import { scannerRange, shipSpeed } from './ship.js';
+import { distanceBetween } from './rng.js';
+
+export function cameraFor(state, W, H) {
+  const x = Math.max(-WORLD_HALF, Math.min(WORLD_HALF - W, state.ship.x - W / 2));
+  const y = Math.max(-WORLD_HALF, Math.min(WORLD_HALF - H, state.ship.y - H / 2));
+  return { x, y };
+}
+
+function drawBackground(ctx, state, cam, W, H) {
+  ctx.fillStyle = '#04060f';
+  ctx.fillRect(0, 0, W, H);
+  for (const n of state.world.nebulae) {
+    const sx = n.x - cam.x;
+    const sy = n.y - cam.y;
+    if (sx < -n.radius || sx > W + n.radius || sy < -n.radius || sy > H + n.radius) continue;
+    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, n.radius);
+    g.addColorStop(0, n.color + '55');
+    g.addColorStop(1, n.color + '00');
+    ctx.fillStyle = g;
+    ctx.fillRect(sx - n.radius, sy - n.radius, n.radius * 2, n.radius * 2);
+  }
+  for (const s of state.world.stars) {
+    const sx = s.x - cam.x;
+    const sy = s.y - cam.y;
+    if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
+    const a = 0.5 + 0.5 * Math.sin(state.time * 1.5 + s.twinkle);
+    ctx.globalAlpha = 0.35 + 0.65 * a;
+    ctx.fillStyle = s.tint;
+    ctx.fillRect(sx, sy, s.size, s.size);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawStar(ctx, state, cam) {
+  const star = state.world.star;
+  const sx = star.x - cam.x;
+  const sy = star.y - cam.y;
+  const g = ctx.createRadialGradient(sx, sy, star.radius * 0.4, sx, sy, star.radius * 3.2);
+  g.addColorStop(0, 'rgba(255, 200, 90, 0.5)');
+  g.addColorStop(0.4, 'rgba(255, 140, 60, 0.16)');
+  g.addColorStop(1, 'rgba(255, 120, 40, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(sx - star.radius * 3.2, sy - star.radius * 3.2, star.radius * 6.4, star.radius * 6.4);
+  // Solar storm ring.
+  ctx.strokeStyle = `rgba(255, 110, 60, ${0.25 + 0.12 * Math.sin(state.time * 2)})`;
+  ctx.lineWidth = 26;
+  ctx.beginPath();
+  ctx.arc(sx, sy, (state.world.stormInner + state.world.stormOuter) / 2, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#ffd27a';
+  ctx.beginPath();
+  ctx.arc(sx, sy, star.radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff3c8';
+  ctx.beginPath();
+  ctx.arc(sx - star.radius * 0.2, sy - star.radius * 0.2, star.radius * 0.72, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#8fa8c8';
+  ctx.font = 'bold 11px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('VELA PRIME — storm ring: scanner fails, hull burns', sx, sy + star.radius + 18);
+  ctx.textAlign = 'left';
+}
+
+function drawPlanet(ctx, site, cam, state) {
+  const sx = site.x - cam.x;
+  const sy = site.y - cam.y;
+  const r = site.size;
+  const g = ctx.createRadialGradient(sx - r * 0.35, sy - r * 0.35, r * 0.1, sx, sy, r * 1.15);
+  g.addColorStop(0, site.glow);
+  g.addColorStop(0.55, site.color);
+  g.addColorStop(1, '#0a0f1e');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(sx, sy, r, 0, Math.PI * 2);
+  ctx.fill();
+  // Surface marks per kind.
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  if (site.kind === 'gas giant') {
+    ctx.fillRect(sx - r * 0.9, sy - r * 0.25, r * 1.8, r * 0.16);
+    ctx.fillRect(sx - r * 0.9, sy + r * 0.3, r * 1.8, r * 0.12);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(sx + r * 0.3, sy + r * 0.1, r * 0.28, r * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (site.kind === 'ocean') {
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(sx - r * 0.2, sy - r * 0.3, r * 0.5, r * 0.16, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(sx + r * 0.3, sy + r * 0.35, r * 0.4, r * 0.14, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (site.kind === 'anomaly') {
+    ctx.strokeStyle = site.glow;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r * 0.55, state.time, state.time + 4.2);
+    ctx.stroke();
+  } else {
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.7 + 0.5;
+      ctx.beginPath();
+      ctx.arc(sx + Math.cos(a) * r * 0.45, sy + Math.sin(a) * r * 0.4, r * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (site.kind === 'gas giant') {
+    ctx.strokeStyle = 'rgba(240,208,138,0.5)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, r * 1.45, r * 0.32, -0.25, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Scan-range ring while this is the active target.
+  if (state.scanTarget === site) {
+    ctx.strokeStyle = `rgba(95,216,255,${0.5 + 0.3 * Math.sin(state.time * 5)})`;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(sx, sy, scannerRange(state.ship) + r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // Label.
+  ctx.fillStyle = site.scanned ? '#7ae8a8' : '#dceaff';
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${site.scanned ? '✓ ' : ''}${site.name}`, sx, sy - r - 10);
+  ctx.fillStyle = '#8fa8c8';
+  ctx.font = '10px monospace';
+  ctx.fillText(site.kind, sx, sy + r + 16);
+  ctx.textAlign = 'left';
+  if (state.scanTarget === site && state.scanProgress > 0) {
+    ctx.strokeStyle = '#5fd8ff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r + 8, -Math.PI / 2, -Math.PI / 2 + state.scanProgress * Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+function drawStation(ctx, station, cam, state) {
+  const sx = station.x - cam.x;
+  const sy = station.y - cam.y;
+  ctx.strokeStyle = '#c8d8f0';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(sx, sy, station.size, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#1a2c48';
+  ctx.fill();
+  ctx.fillStyle = '#5fd8ff';
+  ctx.beginPath();
+  ctx.arc(sx, sy, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#8fa8c8';
+  ctx.beginPath();
+  ctx.moveTo(sx - station.size, sy);
+  ctx.lineTo(sx + station.size, sy);
+  ctx.moveTo(sx, sy - station.size);
+  ctx.lineTo(sx, sy + station.size);
+  ctx.stroke();
+  ctx.fillStyle = '#dceaff';
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(station.name + (station.home ? '  ★ HOME' : ''), sx, sy - station.size - 10);
+  ctx.fillStyle = '#8fa8c8';
+  ctx.font = '10px monospace';
+  ctx.fillText('station — dock with E', sx, sy + station.size + 16);
+  ctx.textAlign = 'left';
+  if (state.ship.dockedAt === station) {
+    ctx.strokeStyle = `rgba(95,216,255,${0.5 + 0.3 * Math.sin(state.time * 5)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(sx, sy, station.size + 10, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+function drawAsteroids(ctx, state, cam, W, H) {
+  for (const a of state.world.asteroids) {
+    const sx = a.x - cam.x;
+    const sy = a.y - cam.y;
+    if (sx < -30 || sx > W + 30 || sy < -30 || sy > H + 30) continue;
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(a.rot);
+    ctx.fillStyle = a.rich ? '#7a6a4a' : '#5a5a68';
+    ctx.beginPath();
+    for (let i = 0; i < 7; i++) {
+      const ang = (i / 7) * Math.PI * 2;
+      const rr = a.radius * (0.75 + ((i * 37) % 10) / 40);
+      const px = Math.cos(ang) * rr;
+      const py = Math.sin(ang) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.stroke();
+    if (a.rich) {
+      ctx.fillStyle = '#ffd76a';
+      ctx.fillRect(-2, -2, 4, 4);
+    }
+    ctx.restore();
+  }
+}
+
+function drawShip(ctx, state, cam) {
+  const ship = state.ship;
+  const sx = ship.x - cam.x;
+  const sy = ship.y - cam.y;
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(ship.angle + Math.PI / 2);
+  if (ship.thrusting) {
+    // Flame flicker is a function of mission time, never Math.random, so a
+    // frozen screenshot state always renders the same frame.
+    const fl = 16 + 8 * (0.5 + 0.5 * Math.sin(state.time * 27 + 1.3));
+    const g = ctx.createLinearGradient(0, 14, 0, 14 + fl);
+    g.addColorStop(0, 'rgba(255, 200, 90, 0.95)');
+    g.addColorStop(1, 'rgba(255, 90, 40, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-6, 12);
+    ctx.lineTo(0, 12 + fl);
+    ctx.lineTo(6, 12);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Distinctive dart silhouette: swept wings, twin pods, lit cockpit.
+  ctx.fillStyle = '#e8eef8';
+  ctx.beginPath();
+  ctx.moveTo(0, -20);
+  ctx.lineTo(5, -6);
+  ctx.lineTo(16, 8);
+  ctx.lineTo(9, 10);
+  ctx.lineTo(4, 12);
+  ctx.lineTo(-4, 12);
+  ctx.lineTo(-9, 10);
+  ctx.lineTo(-16, 8);
+  ctx.lineTo(-5, -6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#2a4a7a';
+  ctx.beginPath();
+  ctx.moveTo(0, -20);
+  ctx.lineTo(4, -4);
+  ctx.lineTo(-4, -4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#5fd8ff';
+  ctx.beginPath();
+  ctx.arc(0, -8, 2.6, 0, Math.PI * 2);
+  ctx.fill();
+  if (ship.shield > 0) {
+    ctx.strokeStyle = `rgba(138, 125, 255, ${0.35 + 0.2 * Math.sin(state.time * 3)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // Speed + drift readout under the ship.
+  ctx.fillStyle = '#8fa8c8';
+  ctx.font = '10px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${Math.round(shipSpeed(ship))} u/s`, sx, sy + 34);
+  ctx.textAlign = 'left';
+}
+
+function drawNavLine(ctx, state, cam, W, H) {
+  if (!state.navTarget) return;
+  const ship = state.ship;
+  const sx = ship.x - cam.x;
+  const sy = ship.y - cam.y;
+  const tx = state.navTarget.x - cam.x;
+  const ty = state.navTarget.y - cam.y;
+  ctx.strokeStyle = 'rgba(95,216,255,0.55)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 8]);
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(tx, ty);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // Scan beam while scanning.
+  if (state.scanTarget && state.scanProgress > 0) {
+    const px = state.scanTarget.x - cam.x;
+    const py = state.scanTarget.y - cam.y;
+    const g = ctx.createLinearGradient(sx, sy, px, py);
+    g.addColorStop(0, 'rgba(95,216,255,0.7)');
+    g.addColorStop(1, 'rgba(95,216,255,0.05)');
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(px, py);
+    ctx.stroke();
+  }
+}
+
+function overlayPanel(ctx, W, H, title, lines, accent) {
+  ctx.fillStyle = 'rgba(3, 6, 14, 0.72)';
+  ctx.fillRect(0, 0, W, H);
+  const w = 640;
+  const h = 120 + lines.length * 26;
+  const x = (W - w) / 2;
+  const y = (H - h) / 2;
+  ctx.fillStyle = 'rgba(8, 16, 32, 0.94)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+  ctx.fillStyle = accent;
+  ctx.font = 'bold 26px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(title, W / 2, y + 48);
+  ctx.fillStyle = '#dceaff';
+  ctx.font = '13px monospace';
+  let ly = y + 84;
+  for (const line of lines) {
+    ctx.fillText(line, W / 2, ly);
+    ly += 26;
+  }
+  ctx.textAlign = 'left';
+}
+
+export function renderTitle(ctx, state, W, H) {
+  const cam = { x: -W / 2 + 60, y: -H / 2 };
+  drawBackground(ctx, state, cam, W, H);
+  drawStar(ctx, state, cam);
+  for (const site of state.world.planets.slice(0, 4)) {
+    const px = site.x - cam.x;
+    const py = site.y - cam.y;
+    if (px > -120 && px < W + 120 && py > -120 && py < H + 120) {
+      drawPlanet(ctx, { ...site, x: site.x, y: site.y }, cam, state);
+    }
+  }
+  ctx.fillStyle = 'rgba(3, 6, 14, 0.62)';
+  ctx.fillRect(0, 0, W, H);
+  // Solid panel behind the title block so the text reads over the star.
+  ctx.fillStyle = 'rgba(4, 9, 20, 0.88)';
+  ctx.fillRect(300, 118, 680, 372);
+  ctx.strokeStyle = 'rgba(95, 216, 255, 0.4)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(300.5, 118.5, 680, 372);
+  ctx.fillStyle = '#5fd8ff';
+  ctx.font = 'bold 54px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('LUMEN DRIFT', W / 2, 168);
+  ctx.fillStyle = '#dceaff';
+  ctx.font = '16px monospace';
+  ctx.fillText('A deep-space survey of the Vela Reach', W / 2, 202);
+  ctx.fillStyle = '#8fa8c8';
+  ctx.font = '13px monospace';
+  ctx.fillText('Survey all 8 primary sites. Mind your fuel, mind the clock,', W / 2, 252);
+  ctx.fillText('mind the storm — then bring the data home to Kestrel Gate.', W / 2, 274);
+  ctx.fillStyle = '#ffd76a';
+  ctx.font = 'bold 15px monospace';
+  ctx.fillText('▶  PRESS ENTER OR CLICK TO LAUNCH', W / 2, 340);
+  ctx.fillStyle = '#8fa8c8';
+  ctx.font = '12px monospace';
+  ctx.fillText('WASD / arrows — thrust    SPACE — brake    E — scan / dock    CLICK — plot course', W / 2, 392);
+  ctx.fillText('P — pause    M — mute    R — restart', W / 2, 414);
+  ctx.fillStyle = '#5fd88a';
+  ctx.font = '12px monospace';
+  ctx.fillText('Fuel, time and route are the puzzle. The far dark pays best.', W / 2, 470);
+  ctx.textAlign = 'left';
+}
+
+export function renderPaused(ctx, state, W, H) {
+  overlayPanel(ctx, W, H, 'PAUSED', [
+    'The survey waits. The clock does not — well, right now it does.',
+    '',
+    'P or click to resume    •    R to restart the mission    •    M to mute',
+  ], '#5fd8ff');
+}
+
+export function renderEnd(ctx, state, W, H) {
+  const s = state.endStats;
+  const won = state.mode === 'complete';
+  const lines = [
+    state.endReason,
+    '',
+    `Sites surveyed: ${s.surveyed} / 8    •    Discoveries: ${s.discoveries}    •    Cargo: ${s.cargo} units`,
+    `Credits banked: ${s.credits} cr    •    Time left: ${Math.floor(s.timeLeft / 60)}:${String(s.timeLeft % 60).padStart(2, '0')}`,
+    `MISSION SCORE: ${s.score}`,
+    '',
+    'Press R or click to fly the survey again.',
+  ];
+  overlayPanel(ctx, W, H, won ? 'MISSION COMPLETE' : 'MISSION LOST', lines, won ? '#5fd88a' : '#ff6a5e');
+}
+
+export function renderGame(ctx, state, W, H) {
+  const cam = cameraFor(state, W, H);
+  drawBackground(ctx, state, cam, W, H);
+  drawStar(ctx, state, cam);
+  drawAsteroids(ctx, state, cam, W, H);
+  for (const site of allSites(state.world)) drawPlanet(ctx, site, cam, state);
+  for (const station of state.world.stations) drawStation(ctx, station, cam, state);
+  drawNavLine(ctx, state, cam, W, H);
+  drawShip(ctx, state, cam);
+  drawNavReadout(ctx, state, cam, W);
+  drawTopBar(ctx, state, W);
+  drawObjective(ctx, state);
+  drawDiscoveryLog(ctx, state, W);
+  drawMinimap(ctx, state, W, H);
+  drawScanMeter(ctx, state, W, H);
+  drawBanner(ctx, state, W);
+  drawHints(ctx, state, W, H);
+  drawShop(ctx, state, W, H);
+  if (state.mode === 'paused') renderPaused(ctx, state, W, H);
+  if (state.mode === 'gameover' || state.mode === 'complete') renderEnd(ctx, state, W, H);
+}
