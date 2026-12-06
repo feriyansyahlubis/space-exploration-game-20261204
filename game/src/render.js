@@ -4,7 +4,36 @@
 import { drawTopBar, drawObjective, drawDiscoveryLog, drawMinimap, drawScanMeter, drawBanner, drawHints, drawShop, drawNavReadout } from './hud.js';
 import { allSites, WORLD_HALF } from './world.js';
 import { scannerRange, shipSpeed } from './ship.js';
-import { distanceBetween } from './rng.js';
+import { distanceBetween, mulberry32, rangeRandom } from './rng.js';
+
+// Deterministic screen-space starfield: fixed positions from a seeded RNG,
+// drawn in screen space with parallax so every frame reads as a dense sky
+// even where the world starfield is sparse. Positions are fractions of the
+// canvas so the layer works at any viewport size; twinkle is a function of
+// mission time, so a frozen screenshot state always renders the same frame.
+const SCREEN_STARS = (() => {
+  const rng = mulberry32(20261204);
+  const stars = [];
+  for (let i = 0; i < 220; i++) {
+    const layer = i % 3;
+    stars.push({
+      fx: rng(),
+      fy: rng(),
+      size: layer === 0 ? rangeRandom(rng, 1.6, 2.6) : layer === 1 ? rangeRandom(rng, 1.0, 1.8) : rangeRandom(rng, 0.6, 1.2),
+      parallax: [0.12, 0.28, 0.5][layer],
+      twinkle: rangeRandom(rng, 0, Math.PI * 2),
+      tint: rng() < 0.1 ? '#ffd9a0' : rng() < 0.18 ? '#a8c8ff' : '#ffffff',
+    });
+  }
+  return stars;
+})();
+
+// Faint colour fields in screen space so the sky never reads as flat black.
+const SCREEN_NEBULAE = [
+  { fx: 0.16, fy: 0.2, radius: 520, color: '#1e6a6a' },
+  { fx: 0.86, fy: 0.78, radius: 560, color: '#5e2a6e' },
+  { fx: 0.72, fy: 0.14, radius: 420, color: '#6e4a1e' },
+];
 
 export function cameraFor(state, W, H) {
   const x = Math.max(-WORLD_HALF, Math.min(WORLD_HALF - W, state.ship.x - W / 2));
@@ -15,6 +44,26 @@ export function cameraFor(state, W, H) {
 function drawBackground(ctx, state, cam, W, H) {
   ctx.fillStyle = '#04060f';
   ctx.fillRect(0, 0, W, H);
+  // Screen-space nebula wash: faint colour fields so the sky never reads black.
+  for (const n of SCREEN_NEBULAE) {
+    const nx = n.fx * W;
+    const ny = n.fy * H;
+    const g = ctx.createRadialGradient(nx, ny, 0, nx, ny, n.radius);
+    g.addColorStop(0, n.color + '2e');
+    g.addColorStop(1, n.color + '00');
+    ctx.fillStyle = g;
+    ctx.fillRect(nx - n.radius, ny - n.radius, n.radius * 2, n.radius * 2);
+  }
+  // Screen-space parallax starfield, wrapped so it tiles with the camera.
+  for (const s of SCREEN_STARS) {
+    const ox = (((s.fx * W - cam.x * s.parallax) % W) + W) % W;
+    const oy = (((s.fy * H - cam.y * s.parallax) % H) + H) % H;
+    const a = 0.5 + 0.5 * Math.sin(state.time * 1.5 + s.twinkle);
+    ctx.globalAlpha = 0.35 + 0.65 * a;
+    ctx.fillStyle = s.tint;
+    ctx.fillRect(ox, oy, s.size, s.size);
+  }
+  ctx.globalAlpha = 1;
   for (const n of state.world.nebulae) {
     const sx = n.x - cam.x;
     const sy = n.y - cam.y;
@@ -72,6 +121,12 @@ function drawPlanet(ctx, site, cam, state) {
   const sx = site.x - cam.x;
   const sy = site.y - cam.y;
   const r = site.size;
+  // Atmosphere halo so the planet reads bigger and warmer against the dark.
+  const halo = ctx.createRadialGradient(sx, sy, r * 0.9, sx, sy, r * 1.9);
+  halo.addColorStop(0, site.glow + '30');
+  halo.addColorStop(1, site.glow + '00');
+  ctx.fillStyle = halo;
+  ctx.fillRect(sx - r * 1.9, sy - r * 1.9, r * 3.8, r * 3.8);
   const g = ctx.createRadialGradient(sx - r * 0.35, sy - r * 0.35, r * 0.1, sx, sy, r * 1.15);
   g.addColorStop(0, site.glow);
   g.addColorStop(0.55, site.color);
@@ -111,6 +166,14 @@ function drawPlanet(ctx, site, cam, state) {
       ctx.fill();
     }
   }
+  // Bright atmosphere rim on the lit (upper-left) limb.
+  ctx.strokeStyle = site.glow;
+  ctx.globalAlpha = 0.75;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(sx, sy, r + 2, Math.PI * 0.9, Math.PI * 1.6);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
   if (site.kind === 'gas giant') {
     ctx.strokeStyle = 'rgba(240,208,138,0.5)';
     ctx.lineWidth = 5;

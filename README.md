@@ -4,11 +4,11 @@
 [![Make.fun reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/feriyansyahlubis/space-exploration-game-20261204/reward.svg)](https://make.fun/c/best-space-exploration-game-20261204-1200)
 [![Make.fun](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun)
 
-An original 2D space exploration game for the [make.fun](https://make.fun) best space exploration game bounty. No libraries, no network requests — plain canvas, plain JavaScript, synthesised WebAudio sound.
+An original 2D space exploration game for the [make.fun](https://make.fun) best space exploration game bounty ([bounty page](https://make.fun/bounty/best-space-exploration-game-20261204-1200)). No libraries, no network requests — plain canvas, plain JavaScript, synthesised WebAudio sound.
 
 ## The mission
 
-You are the survey pilot of the **ISV Lumen**, charting the unmapped **Vela Reach** star system. Survey all **8 primary sites** — rocky Thren, volcanic Kaveth, ocean Ilyra, gas giant Solmar, ice world Nyx, desert Voss, the anomaly called The Hollow, and the Astraeus Derelict — then bring the data home to **Kestrel Gate** before the 12-minute survey window closes.
+You are the survey pilot of the **ISV Lumen**, charting the unmapped **Vela Reach** star system. Survey all **8 primary sites** — rocky Thren, volcanic Kaveth, ocean Ilyra, gas giant Solmar, ice world Nyx, desert Voss, the anomaly called The Hollow, and the Astraeus Derelict — then bring the data home to **Kestrel Gate** before the 9-minute survey window closes.
 
 ## Why every flight is a decision
 
@@ -35,7 +35,7 @@ You are the survey pilot of the **ISV Lumen**, charting the unmapped **Vela Reac
 
 ## Screenshots
 
-Deterministic renders of the game's own code (`?shot=cover|title|discovery|end` freezes a fixed state): the cover shows a mid-mission flight near Nyx with a scan in progress, a full resource HUD and a populated discovery log.
+Deterministic renders of the game's own code (`?shot=cover|title|discovery|end` freezes a fixed state): the cover shows a mid-mission flight beside ringed gas giant Solmar with a scan in progress, a full resource HUD and a populated discovery log.
 
 ## Play it
 

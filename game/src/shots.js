@@ -49,19 +49,19 @@ export function applyShotPreset(state, shot) {
     ship.ice = 4;
     ship.bio = 3;
     ship.relic = 2;
-    const site = placeShipNear(state, 'nyx', -190, 110);
-    state.navTarget = state.world.planets.find((p) => p.id === 'nyx');
+    const site = placeShipNear(state, 'solmar', -210, -110);
+    state.navTarget = state.world.planets.find((p) => p.id === 'solmar');
     state.scanTarget = site;
-    state.scanProgress = 0.62;
+    state.scanProgress = 0.97;
     // Scan surge bursting around the target as the beam locks on.
-    state.discoveryFx = { x: site.x, y: site.y, at: state.time - 0.55, size: site.size, color: '#d8f0ff' };
+    state.discoveryFx = { x: site.x, y: site.y, at: state.time - 0.55, size: site.size, color: '#f0d08a' };
     state.banner = {
       title: 'DISCOVERY — SOLMAR',
-      sub: 'Helium-3 scoops  •  +57 cr  •  +4 ICE  •  NEW LEAD: Crystal Field',
+      sub: 'Helium-3 scoops  •  +57 cr  •  +4 ICE',
       until: state.time + 4.5,
     };
     seedLog(state, [
-      ['Course plotted to Nyx — 412 units, ~5 fuel if flown clean.', 'info'],
+      ['Helium-3 scoops secured at Solmar — 4 ICE in the hold.', 'info'],
     ]);
     return;
   }
