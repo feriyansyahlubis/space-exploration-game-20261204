@@ -33,8 +33,35 @@ export function applyShotPreset(state, shot) {
   const ship = state.ship;
   state.shotMode = shot;
   if (shot === 'title') {
-    state.mode = 'title';
+    // Shot 2 is a gameplay frame, not the title screen: the ISV Lumen on
+    // final approach to Kestrel Gate, thrusting, with the station, the star
+    // and the HUD + log all in frame. The live title screen is unchanged.
+    state.mode = 'playing';
     state.time = 3.2;
+    state.clock = 438;
+    markScanned(state, ['thren', 'kaveth', 'ilyra']);
+    ship.fuel = 80;
+    ship.hull = 92;
+    ship.credits = 120;
+    ship.ore = 2;
+    ship.ice = 1;
+    ship.bio = 1;
+    ship.relic = 0;
+    ship.data = 3;
+    const home = state.world.stations.find((s) => s.home);
+    ship.x = home.x - 170;
+    ship.y = home.y + 130;
+    ship.vx = 65;
+    ship.vy = -12;
+    ship.angle = Math.atan2(-130, 170);
+    ship.thrusting = true;
+    ship.shotScale = 2;
+    state.navTarget = home;
+    seedLog(state, [
+      ['Launched from Kestrel Gate.', 'info'],
+      ['Surveyed Solmar: Helium-3 scoops. +57 cr, +4 ice.', 'good'],
+      ['New lead! Long-range sensors found Crystal Field — a crystal field worth reaching.', 'lead'],
+    ]);
     return;
   }
   if (shot === 'cover') {
@@ -84,7 +111,10 @@ export function applyShotPreset(state, shot) {
     // Lead marker: plot a course to the newly revealed Crystal Field, so the
     // frame points at the next destination instead of leaving the lead as text.
     state.navTarget = crystal;
-    const site = placeShipNear(state, 'hollow', -180, 90);
+    const site = placeShipNear(state, 'hollow', -90, 40);
+    // Bigger ship, right against the anomaly: at thumbnail scale the frame
+    // must read as "ship AT the anomaly", not "dot near a ball".
+    ship.shotScale = 1.8;
     state.scanTarget = site;
     state.scanProgress = 0.97;
     // The discovery burst, frozen mid-expansion around The Hollow.
@@ -117,6 +147,8 @@ export function applyShotPreset(state, shot) {
     ship.y = station.y + station.size + 46;
     ship.vx = 0;
     ship.vy = 0;
+    // Bigger docked ship so it reads at thumbnail scale under the station.
+    ship.shotScale = 2;
     state.endReason = 'All 8 primary sites surveyed. The data is home — the Vela Reach is charted.';
     const cargo = ship.ore + ship.ice + ship.bio + ship.relic;
     state.endStats = {

@@ -368,7 +368,10 @@ function drawShip(ctx, state, cam) {
   ctx.save();
   ctx.translate(sx, sy);
   ctx.rotate(ship.angle + Math.PI / 2);
-  ctx.scale(1.45, 1.45);
+  // shotScale is set only by screenshot presets (title/discovery/end staging)
+  // so the ship reads at thumbnail size; the live game always uses 1.
+  const sc = 1.45 * (ship.shotScale || 1);
+  ctx.scale(sc, sc);
   if (ship.thrusting) {
     // Flame flicker is a function of mission time, never Math.random, so a
     // frozen screenshot state always renders the same frame.
@@ -510,8 +513,8 @@ function overlayPanel(ctx, W, H, title, lines, accent, opts = {}) {
   ctx.textAlign = 'center';
   ctx.fillText(title, W / 2, y + 48);
   ctx.fillStyle = '#dceaff';
-  ctx.font = '13px monospace';
-  let ly = y + 84;
+  ctx.font = opts.lineFont || '13px monospace';
+  let ly = y + (opts.lineTop ?? 84);
   for (const line of lines) {
     ctx.fillText(line, W / 2, ly);
     ly += 26;
@@ -587,17 +590,13 @@ export function renderPaused(ctx, state, W, H) {
 export function renderEnd(ctx, state, W, H) {
   const s = state.endStats;
   const won = state.mode === 'complete';
-  // Bottom banner, not a center modal: the docked ship, station and system
-  // stay visible above it, so the frame still proves the game was played.
+  // Bottom banner with ONE big-number line only: at thumbnail scale only the
+  // heading and big numbers survive, small text always collapses to a smudge.
+  // The docked ship, station and system stay visible above the banner.
   const lines = [
-    state.endReason,
-    '',
-    `Sites 8/8  •  Discoveries ${s.discoveries}  •  Cargo ${s.cargo}  •  Credits ${s.credits} cr`,
-    `Time left: ${Math.floor(s.timeLeft / 60)}:${String(s.timeLeft % 60).padStart(2, '0')}    •    MISSION SCORE: ${s.score}`,
-    '',
-    'Press R or click to fly the survey again.',
+    `SCORE  ${s.score}    •    ${s.surveyed}/8 SITES    •    ${s.credits} cr`,
   ];
-  overlayPanel(ctx, W, H, won ? 'MISSION COMPLETE' : 'MISSION LOST', lines, won ? '#5fd88a' : '#ff6a5e', { dim: 0.3, y: H - 120 - lines.length * 26 - 12 });
+  overlayPanel(ctx, W, H, won ? 'MISSION COMPLETE' : 'MISSION LOST', lines, won ? '#5fd88a' : '#ff6a5e', { dim: 0.3, y: H - 120 - lines.length * 26 - 12, lineFont: 'bold 22px monospace', lineTop: 96 });
 }
 
 export function renderGame(ctx, state, W, H) {
