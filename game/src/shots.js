@@ -81,6 +81,9 @@ export function applyShotPreset(state, shot) {
     hollow.revealed = true;
     const crystal = state.world.hidden.find((h) => h.id === 'crystal-field');
     if (crystal) crystal.revealed = true;
+    // Lead marker: plot a course to the newly revealed Crystal Field, so the
+    // frame points at the next destination instead of leaving the lead as text.
+    state.navTarget = crystal;
     const site = placeShipNear(state, 'hollow', -180, 90);
     state.scanTarget = site;
     state.scanProgress = 0.97;

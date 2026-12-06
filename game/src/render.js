@@ -19,10 +19,12 @@ const SCREEN_STARS = (() => {
     stars.push({
       fx: rng(),
       fy: rng(),
-      size: layer === 0 ? rangeRandom(rng, 1.6, 2.6) : layer === 1 ? rangeRandom(rng, 1.0, 1.8) : rangeRandom(rng, 0.6, 1.2),
+      // Bigger and brighter than v2 so the sky reads at thumbnail scale:
+      // most stars 2-3 px, a third of them warm/blue tinted.
+      size: layer === 0 ? rangeRandom(rng, 2.2, 3.4) : layer === 1 ? rangeRandom(rng, 1.6, 2.6) : rangeRandom(rng, 1.0, 1.8),
       parallax: [0.12, 0.28, 0.5][layer],
       twinkle: rangeRandom(rng, 0, Math.PI * 2),
-      tint: rng() < 0.1 ? '#ffd9a0' : rng() < 0.18 ? '#a8c8ff' : '#ffffff',
+      tint: rng() < 0.16 ? '#ffd9a0' : rng() < 0.3 ? '#a8c8ff' : '#ffffff',
     });
   }
   return stars;
@@ -42,14 +44,19 @@ export function cameraFor(state, W, H) {
 }
 
 function drawBackground(ctx, state, cam, W, H) {
-  ctx.fillStyle = '#04060f';
+  // Vertical gradient base so the sky is never flat black.
+  const base = ctx.createLinearGradient(0, 0, 0, H);
+  base.addColorStop(0, '#0a1024');
+  base.addColorStop(0.55, '#060a18');
+  base.addColorStop(1, '#04060f');
+  ctx.fillStyle = base;
   ctx.fillRect(0, 0, W, H);
   // Screen-space nebula wash: faint colour fields so the sky never reads black.
   for (const n of SCREEN_NEBULAE) {
     const nx = n.fx * W;
     const ny = n.fy * H;
     const g = ctx.createRadialGradient(nx, ny, 0, nx, ny, n.radius);
-    g.addColorStop(0, n.color + '2e');
+    g.addColorStop(0, n.color + '55');
     g.addColorStop(1, n.color + '00');
     ctx.fillStyle = g;
     ctx.fillRect(nx - n.radius, ny - n.radius, n.radius * 2, n.radius * 2);
@@ -59,7 +66,7 @@ function drawBackground(ctx, state, cam, W, H) {
     const ox = (((s.fx * W - cam.x * s.parallax) % W) + W) % W;
     const oy = (((s.fy * H - cam.y * s.parallax) % H) + H) % H;
     const a = 0.5 + 0.5 * Math.sin(state.time * 1.5 + s.twinkle);
-    ctx.globalAlpha = 0.35 + 0.65 * a;
+    ctx.globalAlpha = 0.6 + 0.4 * a;
     ctx.fillStyle = s.tint;
     ctx.fillRect(ox, oy, s.size, s.size);
   }
@@ -90,25 +97,45 @@ function drawStar(ctx, state, cam) {
   const star = state.world.star;
   const sx = star.x - cam.x;
   const sy = star.y - cam.y;
-  const g = ctx.createRadialGradient(sx, sy, star.radius * 0.4, sx, sy, star.radius * 3.2);
-  g.addColorStop(0, 'rgba(255, 200, 90, 0.5)');
-  g.addColorStop(0.4, 'rgba(255, 140, 60, 0.16)');
+  // Corona: warm glow with a steep falloff so it never reads as a flat disc.
+  const g = ctx.createRadialGradient(sx, sy, star.radius * 0.5, sx, sy, star.radius * 2.2);
+  g.addColorStop(0, 'rgba(255, 210, 110, 0.4)');
+  g.addColorStop(0.35, 'rgba(255, 150, 60, 0.14)');
   g.addColorStop(1, 'rgba(255, 120, 40, 0)');
   ctx.fillStyle = g;
-  ctx.fillRect(sx - star.radius * 3.2, sy - star.radius * 3.2, star.radius * 6.4, star.radius * 6.4);
+  ctx.fillRect(sx - star.radius * 2.2, sy - star.radius * 2.2, star.radius * 4.4, star.radius * 4.4);
+  // Corona rays: long thin spikes, fixed angles so a frozen frame is stable.
+  ctx.fillStyle = 'rgba(255, 205, 110, 0.28)';
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.26;
+    const len = star.radius * (1.9 + 0.55 * Math.sin(i * 2.7));
+    const wdt = star.radius * 0.045;
+    const dx = Math.cos(a);
+    const dy = Math.sin(a);
+    const px = -dy * wdt;
+    const py = dx * wdt;
+    ctx.beginPath();
+    ctx.moveTo(sx + dx * star.radius * 0.9 + px, sy + dy * star.radius * 0.9 + py);
+    ctx.lineTo(sx + dx * len, sy + dy * len);
+    ctx.lineTo(sx + dx * star.radius * 0.9 - px, sy + dy * star.radius * 0.9 - py);
+    ctx.closePath();
+    ctx.fill();
+  }
   // Solar storm ring.
   ctx.strokeStyle = `rgba(255, 110, 60, ${0.25 + 0.12 * Math.sin(state.time * 2)})`;
   ctx.lineWidth = 26;
   ctx.beginPath();
   ctx.arc(sx, sy, (state.world.stormInner + state.world.stormOuter) / 2, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.fillStyle = '#ffd27a';
+  // Body: radial gradient (hot core to orange limb) instead of flat discs.
+  const body = ctx.createRadialGradient(sx - star.radius * 0.25, sy - star.radius * 0.25, star.radius * 0.1, sx, sy, star.radius);
+  body.addColorStop(0, '#fffbe8');
+  body.addColorStop(0.55, '#ffd27a');
+  body.addColorStop(0.85, '#ff9a3c');
+  body.addColorStop(1, '#e86a1e');
+  ctx.fillStyle = body;
   ctx.beginPath();
   ctx.arc(sx, sy, star.radius, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#fff3c8';
-  ctx.beginPath();
-  ctx.arc(sx - star.radius * 0.2, sy - star.radius * 0.2, star.radius * 0.72, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#8fa8c8';
   ctx.font = 'bold 11px monospace';
@@ -135,22 +162,34 @@ function drawPlanet(ctx, site, cam, state) {
   ctx.beginPath();
   ctx.arc(sx, sy, r, 0, Math.PI * 2);
   ctx.fill();
-  // Surface marks per kind.
+  // Surface marks per kind: bands, clouds, craters, cracks — a place, not a disc.
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   if (site.kind === 'gas giant') {
+    ctx.fillRect(sx - r * 0.9, sy - r * 0.55, r * 1.8, r * 0.13);
     ctx.fillRect(sx - r * 0.9, sy - r * 0.25, r * 1.8, r * 0.16);
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.fillRect(sx - r * 0.9, sy - r * 0.02, r * 1.8, r * 0.1);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.fillRect(sx - r * 0.9, sy + r * 0.3, r * 1.8, r * 0.12);
+    ctx.fillRect(sx - r * 0.9, sy + r * 0.58, r * 1.8, r * 0.09);
     ctx.fillStyle = 'rgba(255,255,255,0.18)';
     ctx.beginPath();
     ctx.ellipse(sx + r * 0.3, sy + r * 0.1, r * 0.28, r * 0.16, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (site.kind === 'ocean') {
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.beginPath();
+    ctx.ellipse(sx + r * 0.25, sy + r * 0.45, r * 0.42, r * 0.24, 0.3, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
     ctx.beginPath();
     ctx.ellipse(sx - r * 0.2, sy - r * 0.3, r * 0.5, r * 0.16, -0.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
     ctx.ellipse(sx + r * 0.3, sy + r * 0.35, r * 0.4, r * 0.14, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(sx - r * 0.35, sy + r * 0.15, r * 0.32, r * 0.1, 0.5, 0, Math.PI * 2);
     ctx.fill();
   } else if (site.kind === 'anomaly') {
     ctx.strokeStyle = site.glow;
@@ -159,13 +198,52 @@ function drawPlanet(ctx, site, cam, state) {
     ctx.arc(sx, sy, r * 0.55, state.time, state.time + 4.2);
     ctx.stroke();
   } else {
-    for (let i = 0; i < 4; i++) {
-      const a = i * 1.7 + 0.5;
+    // Craters with a lit rim, plus kind-specific cracks.
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.35 + 0.5;
+      const cx = sx + Math.cos(a) * r * 0.45;
+      const cy = sy + Math.sin(a) * r * 0.4;
+      const cr = r * (0.1 + (i % 3) * 0.03);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
       ctx.beginPath();
-      ctx.arc(sx + Math.cos(a) * r * 0.45, sy + Math.sin(a) * r * 0.4, r * 0.14, 0, Math.PI * 2);
+      ctx.arc(cx, cy, cr, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, cr, Math.PI * 0.9, Math.PI * 1.7);
+      ctx.stroke();
+    }
+    if (site.kind === 'ice world') {
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(sx - r * 0.7, sy - r * 0.1);
+      ctx.lineTo(sx - r * 0.1, sy + r * 0.2);
+      ctx.lineTo(sx + r * 0.4, sy - r * 0.15);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(sx - r * 0.2, sy - r * 0.6);
+      ctx.lineTo(sx + r * 0.1, sy - r * 0.2);
+      ctx.stroke();
+    } else if (site.kind === 'volcanic') {
+      ctx.strokeStyle = 'rgba(255,120,40,0.75)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sx - r * 0.5, sy + r * 0.3);
+      ctx.lineTo(sx, sy + r * 0.05);
+      ctx.lineTo(sx + r * 0.45, sy + r * 0.35);
+      ctx.stroke();
     }
   }
+  // Terminator: soft shadow on the lower-right side so the sphere reads round.
+  const shade = ctx.createRadialGradient(sx + r * 0.55, sy + r * 0.55, r * 0.2, sx + r * 0.3, sy + r * 0.3, r * 1.5);
+  shade.addColorStop(0, 'rgba(0,0,0,0.34)');
+  shade.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = shade;
+  ctx.beginPath();
+  ctx.arc(sx, sy, r, 0, Math.PI * 2);
+  ctx.fill();
   // Bright atmosphere rim on the lit (upper-left) limb.
   ctx.strokeStyle = site.glow;
   ctx.globalAlpha = 0.75;
@@ -281,12 +359,12 @@ function drawShip(ctx, state, cam) {
   const ship = state.ship;
   const sx = ship.x - cam.x;
   const sy = ship.y - cam.y;
-  // Soft glow so the ship reads against dark space even at small size.
-  const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, 46);
-  glow.addColorStop(0, 'rgba(160, 220, 255, 0.28)');
+  // Bright glow so the ship reads against dark space even at thumbnail size.
+  const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, 62);
+  glow.addColorStop(0, 'rgba(160, 220, 255, 0.42)');
   glow.addColorStop(1, 'rgba(160, 220, 255, 0)');
   ctx.fillStyle = glow;
-  ctx.fillRect(sx - 46, sy - 46, 92, 92);
+  ctx.fillRect(sx - 62, sy - 62, 124, 124);
   ctx.save();
   ctx.translate(sx, sy);
   ctx.rotate(ship.angle + Math.PI / 2);
@@ -294,7 +372,7 @@ function drawShip(ctx, state, cam) {
   if (ship.thrusting) {
     // Flame flicker is a function of mission time, never Math.random, so a
     // frozen screenshot state always renders the same frame.
-    const fl = 20 + 10 * (0.5 + 0.5 * Math.sin(state.time * 27 + 1.3));
+    const fl = 26 + 12 * (0.5 + 0.5 * Math.sin(state.time * 27 + 1.3));
     const g = ctx.createLinearGradient(0, 14, 0, 14 + fl);
     g.addColorStop(0, 'rgba(255, 200, 90, 0.95)');
     g.addColorStop(1, 'rgba(255, 90, 40, 0)');
@@ -415,13 +493,13 @@ function drawNavLine(ctx, state, cam, W, H) {
   }
 }
 
-function overlayPanel(ctx, W, H, title, lines, accent) {
-  ctx.fillStyle = 'rgba(3, 6, 14, 0.72)';
+function overlayPanel(ctx, W, H, title, lines, accent, opts = {}) {
+  ctx.fillStyle = `rgba(3, 6, 14, ${opts.dim ?? 0.72})`;
   ctx.fillRect(0, 0, W, H);
   const w = 640;
   const h = 120 + lines.length * 26;
   const x = (W - w) / 2;
-  const y = (H - h) / 2;
+  const y = opts.y ?? (H - h) / 2;
   ctx.fillStyle = 'rgba(8, 16, 32, 0.94)';
   ctx.fillRect(x, y, w, h);
   ctx.strokeStyle = accent;
@@ -453,35 +531,48 @@ export function renderTitle(ctx, state, W, H) {
       drawPlanet(ctx, { ...site, x: site.x, y: site.y }, cam, state);
     }
   }
-  ctx.fillStyle = 'rgba(3, 6, 14, 0.62)';
+  // Stage the ISV Lumen and Kestrel Gate around the panel so the title frame
+  // reads as gameplay, not a menu over black. (Render-only: ship state is
+  // restored immediately after drawing.)
+  const home = state.world.stations.find((s) => s.home) || state.world.stations[0];
+  if (home) drawStation(ctx, home, cam, state);
+  const _ship = state.ship;
+  state.ship = { ..._ship, x: 560, y: 170, angle: -2.85, thrusting: true };
+  drawShip(ctx, state, cam);
+  state.ship = _ship;
+  // Light dim only, so the star, planets and ship stay visible around the panel.
+  ctx.fillStyle = 'rgba(3, 6, 14, 0.3)';
   ctx.fillRect(0, 0, W, H);
-  // Solid panel behind the title block so the text reads over the star.
-  ctx.fillStyle = 'rgba(4, 9, 20, 0.88)';
-  ctx.fillRect(300, 118, 680, 372);
+  // Narrower, semi-transparent panel: the game shows through around it.
+  ctx.fillStyle = 'rgba(4, 9, 20, 0.82)';
+  ctx.fillRect(360, 130, 560, 340);
   ctx.strokeStyle = 'rgba(95, 216, 255, 0.4)';
   ctx.lineWidth = 1;
-  ctx.strokeRect(300.5, 118.5, 680, 372);
+  ctx.strokeRect(360.5, 130.5, 560, 340);
   ctx.fillStyle = '#5fd8ff';
   ctx.font = 'bold 54px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('LUMEN DRIFT', W / 2, 168);
+  ctx.fillText('LUMEN DRIFT', W / 2, 178);
   ctx.fillStyle = '#dceaff';
   ctx.font = '16px monospace';
-  ctx.fillText('A deep-space survey of the Vela Reach', W / 2, 202);
+  ctx.fillText('A deep-space survey of the Vela Reach', W / 2, 210);
   ctx.fillStyle = '#8fa8c8';
   ctx.font = '13px monospace';
-  ctx.fillText('Survey all 8 primary sites. Mind your fuel, mind the clock,', W / 2, 252);
-  ctx.fillText('mind the storm — then bring the data home to Kestrel Gate.', W / 2, 274);
+  ctx.fillText('Survey all 8 primary sites. Mind your fuel, mind the clock,', W / 2, 250);
+  ctx.fillText('mind the storm — then bring the data home to Kestrel Gate.', W / 2, 272);
+  ctx.fillStyle = '#5fd88a';
+  ctx.font = 'bold 13px monospace';
+  ctx.fillText('8 primary sites  •  3 hidden sites  •  2 stations  •  4 upgrades', W / 2, 306);
   ctx.fillStyle = '#ffd76a';
   ctx.font = 'bold 15px monospace';
-  ctx.fillText('▶  PRESS ENTER OR CLICK TO LAUNCH', W / 2, 340);
+  ctx.fillText('▶  PRESS ENTER OR CLICK TO LAUNCH', W / 2, 352);
   ctx.fillStyle = '#8fa8c8';
   ctx.font = '12px monospace';
   ctx.fillText('WASD / arrows — thrust    SPACE — brake    E — scan / dock    CLICK — plot course', W / 2, 392);
   ctx.fillText('P — pause    M — mute    R — restart', W / 2, 414);
   ctx.fillStyle = '#5fd88a';
   ctx.font = '12px monospace';
-  ctx.fillText('Fuel, time and route are the puzzle. The far dark pays best.', W / 2, 470);
+  ctx.fillText('Fuel, time and route are the puzzle. The far dark pays best.', W / 2, 448);
   ctx.textAlign = 'left';
 }
 
@@ -496,16 +587,17 @@ export function renderPaused(ctx, state, W, H) {
 export function renderEnd(ctx, state, W, H) {
   const s = state.endStats;
   const won = state.mode === 'complete';
+  // Bottom banner, not a center modal: the docked ship, station and system
+  // stay visible above it, so the frame still proves the game was played.
   const lines = [
     state.endReason,
     '',
-    `Sites surveyed: ${s.surveyed} / 8    •    Discoveries: ${s.discoveries}    •    Cargo: ${s.cargo} units`,
-    `Credits banked: ${s.credits} cr    •    Time left: ${Math.floor(s.timeLeft / 60)}:${String(s.timeLeft % 60).padStart(2, '0')}`,
-    `MISSION SCORE: ${s.score}`,
+    `Sites 8/8  •  Discoveries ${s.discoveries}  •  Cargo ${s.cargo}  •  Credits ${s.credits} cr`,
+    `Time left: ${Math.floor(s.timeLeft / 60)}:${String(s.timeLeft % 60).padStart(2, '0')}    •    MISSION SCORE: ${s.score}`,
     '',
     'Press R or click to fly the survey again.',
   ];
-  overlayPanel(ctx, W, H, won ? 'MISSION COMPLETE' : 'MISSION LOST', lines, won ? '#5fd88a' : '#ff6a5e');
+  overlayPanel(ctx, W, H, won ? 'MISSION COMPLETE' : 'MISSION LOST', lines, won ? '#5fd88a' : '#ff6a5e', { dim: 0.3, y: H - 120 - lines.length * 26 - 12 });
 }
 
 export function renderGame(ctx, state, W, H) {
